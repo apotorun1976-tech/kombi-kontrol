@@ -1781,9 +1781,8 @@
         <div
           style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid rgba(148,163,184,0.14);">
           <div>
-            <b style="font-size:0.86rem;color:#4ade80;">🛡️ Otonom Kopma & Donma Koruması</b>
-            <div id="mGuardSub" style="font-size:0.68rem;color:#94a3b8;margin-top:2px;">30dk kopma: ≥10°C kapat, ≤5°C
-              33°C yak</div>
+            <b style="font-size:0.86rem;color:#4ade80;">🛡️ Kombi Donma Koruması</b>
+            <div id="mGuardSub" style="font-size:0.68rem;color:#94a3b8;margin-top:2px;">Oda &lt;5°C (10°C'ye kadar) veya Tesisat ≤8°C ise 37°C yakar ve kapatır</div>
           </div>
           <label class="sw sw-sm">
             <input type="checkbox" id="swGuard" checked onchange="onGuardToggle()">
@@ -2610,12 +2609,12 @@
       } else if (d.mode === 0) {
         sc.className = 'st-circle off';
         stT.innerText = 'Kombi Kapalı';
-        stS.innerText = 'Donma Koruması Aktif';
+        stS.innerText = 'Kombi Donma Koruması Aktif';
       } else {
         sc.className = 'st-circle';
         const isDhwTap = !!d.dhwAct || [10, 11, 13, 14].includes(d.sCode);
         stT.innerText = d.flame ? 'Kombi Yanıyor' : 'Kombi Hazır';
-        stS.innerText = isDhwTap ? '🚿 Sıcak Su Kullanılıyor' : (d.frostAct ? '🛡️ Donma Koruması (33°C)' : (d.guardAct ? '🛡️ Otonom Koruma Aktif' : (d.manual ? 'Manuel Mod (Kombi Paneli)' : (d.boost ? `🔥 Hızlı Isıtma (${d.boostRem || 45} dk)` : (d.mode === 1 ? 'Yaz Modu (Sıcak Su)' : (d.ecoRest ? '🌿 Tasarruf • Pompa Dinleniyor' : (d.eco ? 'Eco Tasarruf Çalışması' : 'Normal Çalışma')))))));
+        stS.innerText = isDhwTap ? '🚿 Sıcak Su Kullanılıyor' : (d.frostAct ? '🛡️ Kombi Donma Koruması (37°C)' : (d.manual ? 'Manuel Mod (Kombi Paneli)' : (d.boost ? `🔥 Hızlı Isıtma (${d.boostRem || 45} dk)` : (d.mode === 1 ? 'Yaz Modu (Sıcak Su)' : (d.ecoRest ? '🌿 Tasarruf • Pompa Dinleniyor' : (d.eco ? 'Eco Tasarruf Çalışması' : 'Normal Çalışma'))))));
       }
 
       document.getElementById('svgLcd').textContent = (d.flow > 0 ? d.flow.toFixed(0) : state.flowSet) + '°';
