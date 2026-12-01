@@ -2226,13 +2226,23 @@
     }
     function onRoomToggle() {
       lockUntil = Date.now() + 2500;
-      state.smart = document.getElementById('swRoom').checked;
-      if (state.smart && state.flowSet < 45) {
-        state.flowSet = 45;
-        document.getElementById('vFlowSet').innerText = state.flowSet;
-        setArc('arcFlow', state.flowSet, 30, 72);
+      const nextSmart = document.getElementById('swRoom').checked;
+      if (nextSmart && !state.smart) {
+        state.savedFlowBeforeSmart = state.flowSet;
+        if (state.flowSet < 45) {
+          state.flowSet = 45;
+          document.getElementById('vFlowSet').innerText = state.flowSet;
+          setArc('arcFlow', state.flowSet, 30, 72);
+        }
+      } else if (!nextSmart && state.smart) {
+        if (state.savedFlowBeforeSmart !== undefined && state.savedFlowBeforeSmart !== null) {
+          state.flowSet = Math.max(30, Math.min(72, Math.round(state.savedFlowBeforeSmart)));
+          document.getElementById('vFlowSet').innerText = state.flowSet;
+          setArc('arcFlow', state.flowSet, 30, 72);
+        }
       }
-      if (!isCloudMode) fetch(`/api/set?smart=${state.smart ? 1 : 0}&rset=${state.roomSet}&flow=${state.flowSet}`);
+      state.smart = nextSmart;
+      if (!isCloudMode) fetch(`/api/set?smart=${state.smart ? 1 : 0}&rset=${state.roomSet}`);
       else sendSettings();
     }
     function tapRoom(e, d) { e.preventDefault(); e.stopPropagation(); lastTouchMs = Date.now(); stepRoom(d, true); }
@@ -2591,6 +2601,7 @@
         document.getElementById('vEcoTxt').innerText = state.eco ? (d.ecoRest ? 'Pompa Dinleniyor' : `Aktif (${d.d00Kw || 9} kW)`) : 'Kapalı';
         document.getElementById('vEcoTxt').style.color = state.eco ? '#4ade80' : '#8fa3bf';
         state.smart = !!d.smart;
+        if (d.sFlowSm !== undefined) state.savedFlowBeforeSmart = Math.round(d.sFlowSm);
         if (d.roomSet) state.roomSet = d.roomSet;
         document.getElementById('swRoom').checked = state.smart;
         if (d.guardEn !== undefined) document.getElementById('swGuard').checked = !!d.guardEn;
