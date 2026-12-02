@@ -1938,9 +1938,9 @@
       </div>
       <p style="font-size:0.78rem;color:#94a3b8;margin-bottom:6px;">Gizli MQTT Cihaz Anahtarınız
         (<b>broker.emqx.io</b>):</p>
-      <input type="text" id="inCloudKey" value="torun_kombi_06">
+      <input type="text" id="inCloudKey" value="" placeholder="Cihaz anahtarınızı girin" autocomplete="off">
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-        <button class="btn btn-ok" style="flex:1;" onclick="saveCloudKey();if(mqttWs)mqttWs.close();mqConnect();">💾
+        <button class="btn btn-ok" style="flex:1;" onclick="saveCloudKey()">💾
           Kaydet & Bağlan</button>
       </div>
       <p style="font-size:0.78rem;color:#94a3b8;margin-bottom:6px;">🔒 Uygulama Giriş PIN Kilidi (isteğe bağlı):</p>
@@ -1977,6 +1977,16 @@
     function mqStr(s) { const b = new TextEncoder().encode(s); return [b.length >> 8, b.length & 255, ...b]; }
     function mqLen(n) { const r = []; do { let b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 128; r.push(b); } while (n > 0); return r; }
     function mqConnect(force) {
+      const ckey = getCloudKey();
+      if (!ckey) {
+        mqttReady = false;
+        try { if (mqttWs) { mqttWs.onclose = null; mqttWs.close(); mqttWs = null; } } catch (e) { }
+        const dc = document.getElementById('dotConn');
+        if (dc) dc.className = 'dot-live off';
+        const vc = document.getElementById('vConnTxt');
+        if (vc) vc.innerText = 'Cihaz Anahtarı Girin';
+        return;
+      }
       if (!force && mqttWs && (mqttWs.readyState === 0 || mqttWs.readyState === 1)) return;
       try { if (mqttWs) { mqttWs.onclose = null; mqttWs.close(); } } catch (e) { }
       mqttReady = false;
@@ -2047,8 +2057,10 @@
     });
     window.addEventListener('online', () => { if (isCloudMode) mqConnect(true); });
     function mqPubCmd(cmd) {
+      const ckey = getCloudKey();
+      if (!ckey) { openModal('mCloud'); return; }
       if (!mqttWs || mqttWs.readyState !== 1) { mqConnect(); setTimeout(() => mqPubCmd(cmd), 1200); return; }
-      const tp = mqStr(`torun/${getCloudKey()}/cmd`);
+      const tp = mqStr(`torun/${ckey}/cmd`);
       const pl = Array.from(new TextEncoder().encode(cmd));
       const body = [...tp, ...pl];
       mqttWs.send(new Uint8Array([0x30, ...mqLen(body.length), ...body]));
@@ -2056,7 +2068,10 @@
 
     function getCloudKey() {
       const el = document.getElementById('inCloudKey');
-      return (el && el.value.trim().length > 3) ? el.value.trim() : 'torun_kombi_06';
+      const val = el ? el.value.trim() : '';
+      if (val.length >= 4) return val;
+      const saved = (localStorage.getItem('torun_ckey') || '').trim();
+      return saved.length >= 4 ? saved : '';
     }
 
     function openModal(id) {
@@ -2309,7 +2324,8 @@
       const msg = document.getElementById('srvAuthMsg');
       if (!p) { msg.innerText = 'Lütfen şifre girin.'; return; }
       if (isCloudMode) {
-        const exp = localStorage.getItem('torun_spin') || '2026';
+        const exp = localStorage.getItem('torun_spin');
+        if (!exp) { msg.innerText = '⚠️ Servis menüsü için önce yerel ağda doğrulama yapın.'; return; }
         if (p === exp) { closeAll(); openModal('mService'); }
         else { msg.innerText = '❌ Hatalı servis şifresi!'; }
         return;
@@ -2372,12 +2388,20 @@
     }
     function saveCloudKey() {
       const k = document.getElementById('inCloudKey').value.trim();
+      const msg = document.getElementById('cloudMsg');
+      if (k.length < 4) {
+        if (msg) { msg.style.color = '#ef4444'; msg.innerText = 'Lütfen en az 4 karakterli cihaz anahtarınızı girin!'; }
+        return false;
+      }
       localStorage.setItem('torun_ckey', k);
       if (!isCloudMode) {
-        fetch(`/api/cloud_save?key=${encodeURIComponent(k)}`).then(r => r.text()).then(t => { document.getElementById('cloudMsg').innerText = t; });
+        fetch(`/api/cloud_save?key=${encodeURIComponent(k)}`).then(r => r.text()).then(t => { if (msg) { msg.style.color = '#4ade80'; msg.innerText = t; } });
       } else {
-        document.getElementById('cloudMsg').innerText = 'Kaydedildi: ' + k;
+        if (msg) { msg.style.color = '#4ade80'; msg.innerText = '✓ Kaydedildi, bağlanıyor...'; }
+        mqConnect(true);
+        setTimeout(closeAll, 700);
       }
+      return true;
     }
     function scanWifi() {
       if (isCloudMode) { alert('Yalnızca yerel ağda taranabilir.'); return; }
@@ -3277,11 +3301,17 @@
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { navigator.serviceWorker.register('./sw.js').catch(() => { }); }
       const savedPin = localStorage.getItem('kombi_pin');
       if (savedPin && sessionStorage.getItem('kombi_unlocked') !== '1') { document.getElementById('pinOverlay').style.display = 'flex'; }
-      const savedK = localStorage.getItem('torun_ckey');
-      if (savedK) document.getElementById('inCloudKey').value = savedK;
+      const savedK = (localStorage.getItem('torun_ckey') || '').trim();
+      if (savedK && savedK.length >= 4) {
+        document.getElementById('inCloudKey').value = savedK;
+        try { const cached = localStorage.getItem('torun_last_state'); if (cached) applyUI(JSON.parse(cached), true); } catch (e) { }
+      } else if (isCloudMode) {
+        openModal('mCloud');
+        const msg = document.getElementById('cloudMsg');
+        if (msg) { msg.style.color = '#38bdf8'; msg.innerText = 'Başlamak için kombinizin gizli cihaz anahtarını girin.'; }
+      }
       setArc('arcFlow', 40, 30, 72);
       setArc('arcDhw', 45, 35, 60);
-      try { const cached = localStorage.getItem('torun_last_state'); if (cached) applyUI(JSON.parse(cached), true); } catch (e) { }
       fetchStatus();
       setInterval(fetchStatus, 900);
       heyKombiEnabled = false;
