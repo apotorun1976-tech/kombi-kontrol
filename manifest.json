@@ -1,7 +1,7 @@
 {
-  "name": "Kombi Otomasyon • DemirDöküm Nitromix",
-  "short_name": "Kombi Kontrol",
-  "description": "DemirDöküm Nitromix P24 Akıllı eBUS & MQTT Uzaktan Kontrol Uygulaması",
+  "name": "Torun Otomasyon • Akıllı Kombi Kontrol",
+  "short_name": "Torun Otomasyon",
+  "description": "Torun Otomasyon Akıllı eBUS & MQTT Kombi Uzaktan Kontrol Uygulaması",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
