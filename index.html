@@ -2015,6 +2015,8 @@
               mqttWs.send(new Uint8Array([0x82, ...mqLen(sub.length), ...sub]));
               const sub2 = [0, 2, ...mqStr(`torun/${getCloudKey()}/gcal`), 0];
               mqttWs.send(new Uint8Array([0x82, ...mqLen(sub2.length), ...sub2]));
+              const sub3 = [0, 3, ...mqStr(`torun/${getCloudKey()}/sauth`), 0];
+              mqttWs.send(new Uint8Array([0x82, ...mqLen(sub3.length), ...sub3]));
               // Beklemeden ESP32'den canlı durum iste (<250ms yanıt!)
               const tp = mqStr(`torun/${getCloudKey()}/cmd`);
               const pb = [...tp, 80, 79, 76, 76]; // "POLL"
@@ -2032,7 +2034,9 @@
               const msg = new TextDecoder().decode(u.slice(idx + 2 + tl, pktEnd));
               try {
                 const obj = JSON.parse(msg);
-                if (topStr.endsWith('/gcal')) {
+                if (topStr.endsWith('/sauth')) {
+                  handleSrvAuthReply(obj);
+                } else if (topStr.endsWith('/gcal')) {
                   gasCalData = obj;
                   localStorage.setItem('torun_gcal', msg);
                   renderGasCal();
@@ -2319,33 +2323,76 @@
         srvTapTimer = setTimeout(() => { srvTapCnt = 0; }, 1800);
       }
     }
+    let pendingSrvAuthId = '', pendingSrvPin = '', pendingSrvTimer = null, lastVerifiedSrvPin = '';
+    function handleSrvAuthReply(obj) {
+      if (!obj) return;
+      if (obj.pinChanged !== undefined) {
+        const pMsg = document.getElementById('srvPinMsg');
+        if (obj.ok) {
+          lastVerifiedSrvPin = document.getElementById('inNewPin').value.trim() || lastVerifiedSrvPin;
+          if (pMsg) { pMsg.style.color = '#4ade80'; pMsg.innerText = '✓ Servis şifresi cihazda güncellendi!'; }
+          const npEl = document.getElementById('inNewPin'); if (npEl) npEl.value = '';
+        } else {
+          if (pMsg) { pMsg.style.color = '#ef4444'; pMsg.innerText = '❌ Şifre değiştirilemedi!'; }
+        }
+        return;
+      }
+      if (!pendingSrvAuthId || obj.id !== pendingSrvAuthId) return;
+      clearTimeout(pendingSrvTimer);
+      pendingSrvAuthId = '';
+      const msg = document.getElementById('srvAuthMsg');
+      if (obj.ok) {
+        lastVerifiedSrvPin = pendingSrvPin;
+        pendingSrvPin = '';
+        closeAll();
+        openModal('mService');
+      } else {
+        pendingSrvPin = '';
+        if (msg) { msg.style.color = '#ef4444'; msg.innerText = '❌ Hatalı servis şifresi!'; }
+      }
+    }
     function checkServicePin() {
       const p = document.getElementById('inSrvPin').value.trim();
       const msg = document.getElementById('srvAuthMsg');
-      if (!p) { msg.innerText = 'Lütfen şifre girin.'; return; }
+      if (!p) { msg.style.color = '#ef4444'; msg.innerText = 'Lütfen şifre girin.'; return; }
       if (isCloudMode) {
-        const exp = localStorage.getItem('torun_spin');
-        if (!exp) { msg.innerText = '⚠️ Servis menüsü için önce yerel ağda doğrulama yapın.'; return; }
-        if (p === exp) { closeAll(); openModal('mService'); }
-        else { msg.innerText = '❌ Hatalı servis şifresi!'; }
+        if (!getCloudKey()) { msg.style.color = '#ef4444'; msg.innerText = 'Önce cihaz anahtarınızı girin.'; return; }
+        pendingSrvAuthId = String(Date.now()).slice(-6);
+        pendingSrvPin = p;
+        msg.style.color = '#38bdf8';
+        msg.innerText = '⏳ Cihazdan doğrulanıyor...';
+        clearTimeout(pendingSrvTimer);
+        pendingSrvTimer = setTimeout(() => {
+          if (pendingSrvAuthId) {
+            pendingSrvAuthId = '';
+            msg.style.color = '#f59e0b';
+            msg.innerText = '⚠️ Cihazdan yanıt gelmedi, bağlantıyı kontrol edin.';
+          }
+        }, 4500);
+        mqPubCmd(`SRV_AUTH:${pendingSrvAuthId}:${p}`);
         return;
       }
       fetch('/api/srv_auth?pin=' + encodeURIComponent(p))
         .then(r => {
-          if (r.ok) { localStorage.setItem('torun_spin', p); closeAll(); openModal('mService'); }
-          else { msg.innerText = '❌ Hatalı servis şifresi!'; }
+          if (r.ok) { lastVerifiedSrvPin = p; closeAll(); openModal('mService'); }
+          else { msg.style.color = '#ef4444'; msg.innerText = '❌ Hatalı servis şifresi!'; }
         })
-        .catch(() => { msg.innerText = '❌ Doğrulama başarısız.'; });
+        .catch(() => { msg.style.color = '#ef4444'; msg.innerText = '❌ Doğrulama başarısız.'; });
     }
     function saveServicePin() {
       const np = document.getElementById('inNewPin').value.trim();
       const msg = document.getElementById('srvPinMsg');
       if (np.length < 4) { msg.style.color = '#ef4444'; msg.innerText = 'En az 4 hane girin.'; return; }
-      localStorage.setItem('torun_spin', np);
-      if (isCloudMode) { msg.style.color = '#4ade80'; msg.innerText = 'Yerel kaydedildi (Cihaz için yerel ağda değiştirin).'; return; }
+      if (isCloudMode) {
+        if (!lastVerifiedSrvPin) { msg.style.color = '#ef4444'; msg.innerText = 'Önce servis şifresiyle giriş yapın.'; return; }
+        msg.style.color = '#38bdf8';
+        msg.innerText = '⏳ Cihazda güncelleniyor...';
+        mqPubCmd(`SRV_PIN:${lastVerifiedSrvPin}:${np}`);
+        return;
+      }
       fetch('/api/srv_pin?pin=' + encodeURIComponent(np))
         .then(r => r.text())
-        .then(t => { msg.style.color = '#4ade80'; msg.innerText = t; document.getElementById('inNewPin').value = ''; });
+        .then(t => { lastVerifiedSrvPin = np; msg.style.color = '#4ade80'; msg.innerText = t; document.getElementById('inNewPin').value = ''; });
     }
     function runCompatWizard() {
       const btn = document.getElementById('btnDiag');
