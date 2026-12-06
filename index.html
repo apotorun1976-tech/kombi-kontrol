@@ -1829,7 +1829,7 @@
           <button class="btn btn-red" style="padding:10px 6px;font-size:0.78rem;"
             onclick="closeAll();openModal('mFault')">🚨 Hata (<span id="vErrCode">YOK</span>)</button>
           <button class="btn" style="background:#1e293b;padding:10px 6px;font-size:0.78rem;"
-            onclick="tapServiceGate()">🔐 Servis</button>
+            onclick="openServiceAuth()">🔐 Servis</button>
         </div>
       </div>
     </div>
@@ -2045,6 +2045,8 @@
                   applyUI(obj, true);
                 }
               } catch (e) { }
+            } else if (t === 0xD0 || t === 0x90) { // PINGRESP / SUBACK
+              lastCloudRxMs = Date.now();
             }
             pos = pktEnd;
           }
@@ -2060,10 +2062,15 @@
       }
     });
     window.addEventListener('online', () => { if (isCloudMode) mqConnect(true); });
-    function mqPubCmd(cmd) {
+    function mqPubCmd(cmd, retryCnt) {
       const ckey = getCloudKey();
       if (!ckey) { openModal('mCloud'); return; }
-      if (!mqttWs || mqttWs.readyState !== 1) { mqConnect(); setTimeout(() => mqPubCmd(cmd), 1200); return; }
+      const nTry = retryCnt || 0;
+      if (!mqttReady || !mqttWs || mqttWs.readyState !== 1) {
+        mqConnect(!mqttWs || mqttWs.readyState > 1);
+        if (nTry < 5) setTimeout(() => mqPubCmd(cmd, nTry + 1), 800);
+        return;
+      }
       const tp = mqStr(`torun/${ckey}/cmd`);
       const pl = Array.from(new TextEncoder().encode(cmd));
       const body = [...tp, ...pl];
@@ -2306,7 +2313,16 @@
     }
     function cmdAction(url) {
       if (!isCloudMode) fetch(url);
+      else if (url.indexOf('inv_rx') !== -1) mqPubCmd('INV_RX');
+      else if (url.indexOf('inv_tx') !== -1) mqPubCmd('INV_TX');
       else mqPubCmd('POLL');
+    }
+    function openServiceAuth() {
+      closeAll();
+      document.getElementById('inSrvPin').value = '';
+      document.getElementById('srvAuthMsg').innerText = '';
+      openModal('mSrvAuth');
+      setTimeout(() => document.getElementById('inSrvPin').focus(), 150);
     }
     let srvTapCnt = 0, srvTapTimer = null;
     function tapServiceGate() {
@@ -2314,11 +2330,7 @@
       clearTimeout(srvTapTimer);
       if (srvTapCnt >= 3) {
         srvTapCnt = 0;
-        closeAll();
-        document.getElementById('inSrvPin').value = '';
-        document.getElementById('srvAuthMsg').innerText = '';
-        openModal('mSrvAuth');
-        setTimeout(() => document.getElementById('inSrvPin').focus(), 150);
+        openServiceAuth();
       } else {
         srvTapTimer = setTimeout(() => { srvTapCnt = 0; }, 1800);
       }
@@ -2368,7 +2380,7 @@
             msg.style.color = '#f59e0b';
             msg.innerText = '⚠️ Cihazdan yanıt gelmedi, bağlantıyı kontrol edin.';
           }
-        }, 4500);
+        }, 8000);
         mqPubCmd(`SRV_AUTH:${pendingSrvAuthId}:${p}`);
         return;
       }
