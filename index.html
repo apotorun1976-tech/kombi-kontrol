@@ -1363,7 +1363,7 @@
       Torun <span>Otomasyon</span>
     </div>
     <div class="top-icons">
-      <svg id="icWifi" class="ic-ok" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      <svg id="icWifi" class="ic-ok" style="cursor:pointer;" onclick="openModal('mOta')" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         stroke-width="2.2" stroke-linecap="round">
         <path d="M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01" />
       </svg>
@@ -1412,11 +1412,25 @@
             <stop offset="0%" stop-color="#64748b" />
             <stop offset="100%" stop-color="#cbd5e1" />
           </linearGradient>
+          <linearGradient id="tBadge" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0f172a" />
+            <stop offset="100%" stop-color="#1e293b" />
+          </linearGradient>
+          <linearGradient id="tFlame" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#38bdf8" />
+            <stop offset="100%" stop-color="#0284c7" />
+          </linearGradient>
         </defs>
         <polygon points="8,10 18,4 18,132 8,126" fill="url(#bSide)" />
         <rect x="18" y="4" width="74" height="128" rx="6" fill="url(#bBody)" />
-        <text x="55" y="34" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="9"
-          fill="#0284c7" letter-spacing="0.4">TORUN</text>
+        <g>
+          <rect x="29" y="21" width="52" height="24" rx="5" fill="url(#tBadge)" stroke="#334155" stroke-width="0.9" />
+          <polygon points="37,26 42,29 42,35 37,38 32,35 32,29" fill="none" stroke="url(#tFlame)" stroke-width="1.2" />
+          <path d="M37 28.2c-1.2 1.8-2.6 3.1-2.6 4.7a2.6 2.6 0 0 0 5.2 0c0-1.3-.8-2.4-1.6-3.3-.2.7-.5 1.1-.9 1.3.2-.9.1-1.8-.1-2.7z" fill="#f97316" />
+          <text x="61" y="33.5" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="7.6" fill="#f8fafc" letter-spacing="1.0">TORUN</text>
+          <line x1="46" y1="36.2" x2="76" y2="36.2" stroke="#0284c7" stroke-width="0.7" stroke-linecap="round" />
+          <text x="61" y="41.2" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="3.4" fill="#38bdf8" letter-spacing="1.4">AKILLI KOMBİ</text>
+        </g>
         <rect x="29" y="88" width="52" height="30" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1.2" />
         <rect x="42" y="94" width="26" height="12" rx="2" fill="#0c2647" />
         <text id="svgLcd" x="55" y="103" text-anchor="middle" font-family="monospace" font-weight="800" font-size="8.5"
@@ -1922,6 +1936,17 @@
       <div class="modal-hd">
         <h3>📶 Wi-Fi Bağlantı Ayarları</h3><button class="close-btn" onclick="closeAll()">✕</button>
       </div>
+      <div style="background:rgba(15,23,42,0.8);border:1px solid #334155;border-radius:12px;padding:10px;margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <span style="font-size:0.78rem;color:#94a3b8;">Wi-Fi Durumu:</span>
+          <b id="wifiStateBadge" style="font-size:0.78rem;color:#4ade80;">Kontrol ediliyor...</b>
+        </div>
+        <button type="button" class="btn btn-warn" id="btnWifiToggle" onclick="toggleWifiPower()" style="width:100%;">📵 Wi-Fi Kapat (SIM800L'ye Geç)</button>
+      </div>
+      <div style="margin-bottom:10px;">
+        <div style="font-size:0.76rem;color:#94a3b8;font-weight:700;margin-bottom:6px;">📌 Kayıtlı Wi-Fi Ağları (Açık olana otomatik bağlanır)</div>
+        <div id="wifiSavedList" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
       <button class="btn" id="btnScan" onclick="scanWifi()" style="width:100%;margin-bottom:10px;">🔍 Wi-Fi Ağlarını
         Tara</button>
       <div id="wifiList"></div>
@@ -1970,6 +1995,19 @@
     let state = { mode: 2, flowSet: 40, dhwSet: 45, eco: false, manual: false, smart: false, roomSet: 22.5, lastOnMode: 2 };
     let pendingTimer = null;
     let lockUntil = 0;
+    let expectedState = null;
+    let queuedSetCmd = null;
+    function lockControl(ms) {
+      lockUntil = Date.now() + (isCloudMode ? Math.max(ms || 0, 10000) : (ms || 3500));
+      expectedState = {
+        mode: state.mode,
+        flowSet: Math.round(state.flowSet),
+        dhwSet: Math.round(state.dhwSet),
+        eco: !!state.eco,
+        smart: !!state.smart,
+        manual: !!state.manual
+      };
+    }
     let isCloudMode = true || (window.location.protocol === 'file:' || window.location.hostname === '');
 
     // ===== DAHİLİ SAF JS MQTT-OVER-WEBSOCKET (Anında POLL + Önbellek + Uyanma Koruması) =====
@@ -2017,10 +2055,17 @@
               mqttWs.send(new Uint8Array([0x82, ...mqLen(sub2.length), ...sub2]));
               const sub3 = [0, 3, ...mqStr(`torun/${getCloudKey()}/sauth`), 0];
               mqttWs.send(new Uint8Array([0x82, ...mqLen(sub3.length), ...sub3]));
+              const sub4 = [0, 4, ...mqStr(`torun/${getCloudKey()}/wifi`), 0];
+              mqttWs.send(new Uint8Array([0x82, ...mqLen(sub4.length), ...sub4]));
               // Beklemeden ESP32'den canlı durum iste (<250ms yanıt!)
-              const tp = mqStr(`torun/${getCloudKey()}/cmd`);
-              const pb = [...tp, 80, 79, 76, 76]; // "POLL"
-              mqttWs.send(new Uint8Array([0x30, ...mqLen(pb.length), ...pb]));
+              if (queuedSetCmd) {
+                const q = queuedSetCmd; queuedSetCmd = null;
+                mqPubCmd(q);
+              } else {
+                const tp = mqStr(`torun/${getCloudKey()}/cmd`);
+                const pb = [...tp, 80, 79, 76, 76]; // "POLL"
+                mqttWs.send(new Uint8Array([0x30, ...mqLen(pb.length), ...pb]));
+              }
               clearInterval(mqttPingTm);
               mqttPingTm = setInterval(() => {
                 if (!mqttWs || mqttWs.readyState !== 1) return;
@@ -2040,6 +2085,8 @@
                   gasCalData = obj;
                   localStorage.setItem('torun_gcal', msg);
                   renderGasCal();
+                } else if (topStr.endsWith('/wifi')) {
+                  applyWifiInfo(obj);
                 } else {
                   localStorage.setItem('torun_last_state', msg);
                   applyUI(obj, true);
@@ -2067,8 +2114,9 @@
       if (!ckey) { openModal('mCloud'); return; }
       const nTry = retryCnt || 0;
       if (!mqttReady || !mqttWs || mqttWs.readyState !== 1) {
+        if (cmd.startsWith('SET:')) queuedSetCmd = cmd;
         mqConnect(!mqttWs || mqttWs.readyState > 1);
-        if (nTry < 5) setTimeout(() => mqPubCmd(cmd, nTry + 1), 800);
+        if (!cmd.startsWith('SET:') && nTry < 5) setTimeout(() => mqPubCmd(cmd, nTry + 1), 800);
         return;
       }
       const tp = mqStr(`torun/${ckey}/cmd`);
@@ -2091,6 +2139,7 @@
       m.classList.add('open');
       m.scrollTop = 0;
       document.body.style.overflow = 'hidden';
+      if (id === 'mOta') loadWifiInfo();
     }
     function closeAll() {
       document.querySelectorAll('.modal-bg').forEach(m => m.classList.remove('open'));
@@ -2114,7 +2163,6 @@
 
     function stepTemp(kind, delta, fromTouch) {
       if (!fromTouch && (Date.now() - lastTouchMs < 450)) return;
-      lockUntil = Date.now() + 4500;
       if (kind === 'flow') {
         const maxF = state.eco ? 50 : 72;
         state.flowSet = Math.max(30, Math.min(maxF, Math.round(state.flowSet + delta)));
@@ -2125,8 +2173,9 @@
         document.getElementById('vDhwSet').innerText = state.dhwSet;
         setArc('arcDhw', state.dhwSet, 35, 60);
       }
+      lockControl(4500);
       clearTimeout(pendingTimer);
-      pendingTimer = setTimeout(sendSettings, 120);
+      pendingTimer = setTimeout(sendSettings, 180);
     }
 
     function togglePower() {
@@ -2135,16 +2184,16 @@
       onPowerSwitch();
     }
     function onPowerSwitch() {
-      lockUntil = Date.now() + 2500;
       const on = document.getElementById('swPower').checked;
       state.mode = on ? (state.lastOnMode || 2) : 0;
+      lockControl(4000);
       renderPowerUI();
       sendSettings();
     }
     function setMode(m) {
-      lockUntil = Date.now() + 2500;
       state.mode = m;
       if (m > 0) state.lastOnMode = m;
+      lockControl(4000);
       renderPowerUI();
       sendSettings();
     }
@@ -2462,25 +2511,159 @@
       }
       return true;
     }
+    let currentWifiOff = false;
+    function renderWifiScanList(arr) {
+      const list = document.getElementById('wifiList');
+      if (!list) return;
+      list.innerHTML = '';
+      if (!Array.isArray(arr) || arr.length === 0) {
+        list.innerHTML = '<div style="font-size:0.78rem;color:#94a3b8;padding:6px;">Yakında Wi-Fi ağı bulunamadı. Tekrar deneyin.</div>';
+        return;
+      }
+      arr.forEach(net => {
+        const div = document.createElement('div'); div.className = 'wifi-item';
+        const sSpan = document.createElement('span'); const b = document.createElement('b'); b.textContent = net.ssid; sSpan.appendChild(b);
+        const rSpan = document.createElement('span'); rSpan.style.color = '#38bdf8'; rSpan.textContent = net.rssi + ' dBm';
+        div.appendChild(sSpan); div.appendChild(rSpan);
+        div.onclick = () => { document.getElementById('inSsid').value = net.ssid; };
+        list.appendChild(div);
+      });
+    }
+    function applyWifiInfo(info) {
+      if (!info) return;
+      currentWifiOff = !!info.wifiOff;
+      const badge = document.getElementById('wifiStateBadge');
+      const btnT = document.getElementById('btnWifiToggle');
+      if (badge) {
+        if (currentWifiOff) {
+          badge.style.color = '#f59e0b';
+          badge.innerText = 'Kapalı (SIM800L Aktif)';
+        } else if (info.conn) {
+          badge.style.color = '#4ade80';
+          badge.innerText = 'Bağlı: ' + (info.cur || '-') + (info.ip ? ' (' + info.ip + ')' : '');
+        } else {
+          badge.style.color = '#38bdf8';
+          badge.innerText = 'Bağlanıyor / AP (' + (info.cur || '-') + ')';
+        }
+      }
+      if (btnT) {
+        btnT.className = currentWifiOff ? 'btn btn-ok' : 'btn btn-warn';
+        btnT.innerText = currentWifiOff ? '📶 Wi-Fi Aç (Kayıtlı Ağa Bağlan)' : "📵 Wi-Fi Kapat (SIM800L'ye Geç)";
+      }
+      const savedBox = document.getElementById('wifiSavedList');
+      if (savedBox) {
+        savedBox.innerHTML = '';
+        const arr = Array.isArray(info.saved) ? info.saved : [];
+        if (arr.length === 0) {
+          savedBox.innerHTML = '<div style="font-size:0.75rem;color:#64748b;">Henüz kayıtlı Wi-Fi yok.</div>';
+        } else {
+          arr.forEach(s => {
+            const row = document.createElement('div');
+            row.className = 'wifi-item';
+            row.style.cursor = 'default';
+            const left = document.createElement('span');
+            left.style.fontWeight = '700';
+            left.textContent = s + ((info.conn && info.cur === s) ? ' ✓' : '');
+            const btns = document.createElement('span');
+            btns.style.display = 'flex';
+            btns.style.gap = '6px';
+            const bConn = document.createElement('button');
+            bConn.type = 'button';
+            bConn.className = 'btn btn-ok';
+            bConn.style.padding = '4px 8px';
+            bConn.style.fontSize = '0.72rem';
+            bConn.textContent = 'Bağlan';
+            bConn.onclick = () => connectSavedWifi(s);
+            const bDel = document.createElement('button');
+            bDel.type = 'button';
+            bDel.className = 'btn btn-warn';
+            bDel.style.padding = '4px 8px';
+            bDel.style.fontSize = '0.72rem';
+            bDel.textContent = 'Sil';
+            bDel.onclick = () => deleteSavedWifi(s);
+            btns.appendChild(bConn);
+            btns.appendChild(bDel);
+            row.appendChild(left);
+            row.appendChild(btns);
+            savedBox.appendChild(row);
+          });
+        }
+      }
+      if (Array.isArray(info.scan) && info.scan.length > 0) {
+        renderWifiScanList(info.scan);
+      }
+      const btnScan = document.getElementById('btnScan');
+      if (btnScan) { btnScan.disabled = false; btnScan.innerText = '🔍 Wi-Fi Ağlarını Tara'; }
+    }
+    function loadWifiInfo() {
+      if (isCloudMode) {
+        mqPubCmd('WIFI_INFO');
+        return;
+      }
+      fetch('/api/wifi_info').then(r => r.json()).then(applyWifiInfo).catch(() => {});
+    }
+    function toggleWifiPower() {
+      const nextOff = !currentWifiOff;
+      const msg = document.getElementById('wifiMsg');
+      if (msg) msg.innerText = nextOff ? "Wi-Fi kapatılıyor, SIM800L'ye geçiliyor..." : 'Wi-Fi açılıyor, kayıtlı ağa bağlanılıyor...';
+      if (isCloudMode) {
+        mqPubCmd(nextOff ? 'WIFI_OFF' : 'WIFI_ON');
+        setTimeout(() => mqPubCmd('WIFI_INFO'), 1200);
+        return;
+      }
+      fetch(`/api/wifi_toggle?off=${nextOff ? 1 : 0}`).then(r => r.json()).then(applyWifiInfo).catch(() => {});
+    }
+    function connectSavedWifi(ssid) {
+      const msg = document.getElementById('wifiMsg');
+      if (msg) msg.innerText = `"${ssid}" ağına bağlanılıyor...`;
+      if (isCloudMode) {
+        mqPubCmd('WIFI_CONN:' + ssid);
+        setTimeout(() => mqPubCmd('WIFI_INFO'), 1500);
+        return;
+      }
+      fetch(`/api/wifi_save?ssid=${encodeURIComponent(ssid)}&pass=&keep=1`).then(r => r.text()).then(t => {
+        if (msg) msg.innerText = t;
+        setTimeout(loadWifiInfo, 1200);
+      });
+    }
+    function deleteSavedWifi(ssid) {
+      if (!confirm(`"${ssid}" kayıtlı Wi-Fi listesinden silinsin mi?`)) return;
+      if (isCloudMode) {
+        mqPubCmd('WIFI_DEL:' + ssid);
+        return;
+      }
+      fetch(`/api/wifi_del?ssid=${encodeURIComponent(ssid)}`).then(r => r.json()).then(applyWifiInfo).catch(() => {});
+    }
     function scanWifi() {
-      if (isCloudMode) { alert('Yalnızca yerel ağda taranabilir.'); return; }
       const btn = document.getElementById('btnScan'); const list = document.getElementById('wifiList');
-      btn.innerText = '⏳ Taranıyor...'; list.innerHTML = '';
+      btn.disabled = true; btn.innerText = '⏳ Taranıyor...'; list.innerHTML = '';
+      if (isCloudMode) {
+        mqPubCmd('WIFI_SCAN');
+        setTimeout(() => { btn.disabled = false; btn.innerText = '🔍 Wi-Fi Ağlarını Tara'; }, 6000);
+        return;
+      }
       fetch('/api/wifi_scan').then(r => r.json()).then(arr => {
-        btn.innerText = '🔍 Wi-Fi Ağlarını Tara';
-        arr.forEach(net => {
-          const div = document.createElement('div'); div.className = 'wifi-item';
-          div.innerHTML = `<span><b>${net.ssid}</b></span><span style="color:#38bdf8;">${net.rssi} dBm</span>`;
-          div.onclick = () => { document.getElementById('inSsid').value = net.ssid; };
-          list.appendChild(div);
-        });
-      }).catch(() => { btn.innerText = '🔍 Wi-Fi Ağlarını Tara'; });
+        btn.disabled = false; btn.innerText = '🔍 Wi-Fi Ağlarını Tara';
+        renderWifiScanList(arr);
+      }).catch(() => { btn.disabled = false; btn.innerText = '🔍 Wi-Fi Ağlarını Tara'; });
     }
     function saveWifi() {
-      const s = encodeURIComponent(document.getElementById('inSsid').value.trim());
-      const p = encodeURIComponent(document.getElementById('inPass').value);
-      if (!s) return;
-      fetch(`/api/wifi_save?ssid=${s}&pass=${p}`).then(r => r.text()).then(t => { document.getElementById('wifiMsg').innerText = t; });
+      const rawS = document.getElementById('inSsid').value.trim();
+      const rawP = document.getElementById('inPass').value;
+      if (!rawS) return;
+      const msg = document.getElementById('wifiMsg');
+      if (isCloudMode) {
+        mqPubCmd('WIFI_SAVE:' + rawS + '\t' + rawP);
+        if (msg) msg.innerText = `Uzak komut gönderildi (${rawS}). Bağlanılıyor...`;
+        setTimeout(() => mqPubCmd('WIFI_INFO'), 2000);
+        return;
+      }
+      const s = encodeURIComponent(rawS);
+      const p = encodeURIComponent(rawP);
+      fetch(`/api/wifi_save?ssid=${s}&pass=${p}`).then(r => r.text()).then(t => {
+        if (msg) msg.innerText = t;
+        setTimeout(loadWifiInfo, 1500);
+      });
     }
 
     function fmtTime() {
@@ -2665,8 +2848,22 @@
     }
 
     function applyUI(d, viaCloud) {
-      const nowLocked = Date.now() < lockUntil;
+      let nowLocked = Date.now() < lockUntil;
+      if (nowLocked && expectedState) {
+        const confirmed = (d.mode === expectedState.mode &&
+          Math.round(d.flowSet) === expectedState.flowSet &&
+          Math.round(d.dhwSet) === expectedState.dhwSet &&
+          !!d.eco === expectedState.eco &&
+          !!d.smart === expectedState.smart &&
+          !!d.manual === expectedState.manual);
+        if (confirmed) {
+          lockUntil = 0;
+          expectedState = null;
+          nowLocked = false;
+        }
+      }
       if (!nowLocked) {
+        expectedState = null;
         state.mode = d.mode;
         if (d.mode > 0) state.lastOnMode = d.mode;
         state.flowSet = Math.round(d.flowSet);
@@ -2828,6 +3025,21 @@
       const cOk = viaCloud || d.cloudOk;
       if (d.ckey && document.activeElement !== document.getElementById('inCloudKey')) {
         document.getElementById('inCloudKey').value = d.ckey;
+      }
+      if (typeof d.wifiOff !== 'undefined') {
+        currentWifiOff = !!d.wifiOff;
+        const icW = document.getElementById('icWifi');
+        if (icW) icW.setAttribute('class', currentWifiOff ? 'ic-off' : 'ic-ok');
+        const btnT = document.getElementById('btnWifiToggle');
+        if (btnT) {
+          btnT.className = currentWifiOff ? 'btn btn-ok' : 'btn btn-warn';
+          btnT.innerText = currentWifiOff ? '📶 Wi-Fi Aç (Kayıtlı Ağa Bağlan)' : "📵 Wi-Fi Kapat (SIM800L'ye Geç)";
+        }
+        const badge = document.getElementById('wifiStateBadge');
+        if (badge) {
+          if (currentWifiOff) { badge.style.color = '#f59e0b'; badge.innerText = 'Kapalı (SIM800L Aktif)'; }
+          else if (d.wSsid) { badge.style.color = '#4ade80'; badge.innerText = d.wSsid + (d.ip ? ' (' + d.ip + ')' : ''); }
+        }
       }
       document.getElementById('icCloud').setAttribute('class', cOk ? 'ic-ok' : 'ic-off');
       document.getElementById('dotCloud').className = 'dot-live' + (cOk ? '' : ' off');
