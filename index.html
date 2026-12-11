@@ -2981,7 +2981,8 @@
       document.getElementById('mRun').innerText = fmtRun(d.runSec);
       if (d.roomOn) {
         const batStr = (d.roomBat >= 0) ? ` • 🔋%${d.roomBat}` : '';
-        document.getElementById('mRoomSt').innerText = `🟢 Bağlı (${d.roomAge} sn önce)${batStr}`;
+        const rssiStr = (d.roomRssi && d.roomRssi < 0) ? ` • 📶${d.roomRssi}dBm` : '';
+        document.getElementById('mRoomSt').innerText = `🟢 Bağlı (${d.roomAge} sn önce)${batStr}${rssiStr}`;
         document.getElementById('mRoomSt').style.color = '#4ade80';
         document.getElementById('mRoomVal').innerText = `${d.roomCur.toFixed(1)} °C / %${d.roomHum || 0}`;
       } else {
