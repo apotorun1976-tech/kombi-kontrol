@@ -2630,7 +2630,7 @@
     function toggleWifiPower() {
       const nextOff = !currentWifiOff;
       window._expectedWifiOff = nextOff;
-      window._wifiConnPollLeft = 6;
+      window._wifiConnPollLeft = 15;
       const msg = document.getElementById('wifiMsg');
       if (msg) {
         msg.style.color = '#38bdf8';
@@ -2647,7 +2647,7 @@
     }
     function connectSavedWifi(ssid) {
       window._expectedWifiOff = false;
-      window._wifiConnPollLeft = 6;
+      window._wifiConnPollLeft = 15;
       const msg = document.getElementById('wifiMsg');
       if (msg) { msg.style.color = '#38bdf8'; msg.innerText = `⏳ "${ssid}" ağına bağlanılıyor...`; }
       if (isCloudMode) {
@@ -2687,7 +2687,7 @@
       if (!rawS) return;
       const msg = document.getElementById('wifiMsg');
       window._expectedWifiOff = false;
-      window._wifiConnPollLeft = 6;
+      window._wifiConnPollLeft = 15;
       if (isCloudMode) {
         mqPubCmd('WIFI_SAVE:' + rawS + '\t' + rawP);
         if (msg) { msg.style.color = '#38bdf8'; msg.innerText = `⏳ Uzak komut gönderildi (${rawS}). Bağlanılıyor...`; }
