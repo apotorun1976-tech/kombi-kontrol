@@ -2592,6 +2592,26 @@
       if (Array.isArray(info.scan) && info.scan.length > 0) {
         renderWifiScanList(info.scan);
       }
+      const msg = document.getElementById('wifiMsg');
+      if (msg) {
+        if (currentWifiOff) {
+          msg.style.color = '#f59e0b';
+          msg.innerText = "📵 Wi-Fi kapalı (SIM800L aktif).";
+          if (window._expectedWifiOff === true) window._wifiConnPollLeft = 0;
+        } else if (info.conn) {
+          msg.style.color = '#4ade80';
+          msg.innerText = '✅ Bağlantı başarılı: ' + (info.cur || '-') + (info.ip ? ' (' + info.ip + ')' : '');
+          window._wifiConnPollLeft = 0;
+        } else if (window._wifiConnPollLeft > 0) {
+          window._wifiConnPollLeft--;
+          msg.style.color = '#38bdf8';
+          msg.innerText = (window._expectedWifiOff === true) ? "⏳ SIM800L'ye geçiliyor..." : ('⏳ Bağlanıyor: ' + (info.cur || '-') + '...');
+          setTimeout(loadWifiInfo, 2000);
+        } else if (msg.innerText.indexOf('Bağlan') !== -1 || msg.innerText.indexOf('bağlan') !== -1 || msg.innerText.indexOf('geçiliyor') !== -1) {
+          msg.style.color = '#94a3b8';
+          msg.innerText = '📡 AP Modu Aktif (192.168.4.1)';
+        }
+      }
       const btnScan = document.getElementById('btnScan');
       if (btnScan) { btnScan.disabled = false; btnScan.innerText = '🔍 Wi-Fi Ağlarını Tara'; }
     }
@@ -2600,30 +2620,44 @@
         mqPubCmd('WIFI_INFO');
         return;
       }
-      fetch('/api/wifi_info').then(r => r.json()).then(applyWifiInfo).catch(() => {});
+      fetch('/api/wifi_info').then(r => r.json()).then(applyWifiInfo).catch(() => {
+        if (window._wifiConnPollLeft > 0) {
+          window._wifiConnPollLeft--;
+          setTimeout(loadWifiInfo, 2000);
+        }
+      });
     }
     function toggleWifiPower() {
       const nextOff = !currentWifiOff;
+      window._expectedWifiOff = nextOff;
+      window._wifiConnPollLeft = 6;
       const msg = document.getElementById('wifiMsg');
-      if (msg) msg.innerText = nextOff ? "Wi-Fi kapatılıyor, SIM800L'ye geçiliyor..." : 'Wi-Fi açılıyor, kayıtlı ağa bağlanılıyor...';
+      if (msg) {
+        msg.style.color = '#38bdf8';
+        msg.innerText = nextOff ? "⏳ Wi-Fi kapatılıyor, SIM800L'ye geçiliyor..." : '⏳ Wi-Fi açılıyor, kayıtlı ağa bağlanılıyor...';
+      }
       if (isCloudMode) {
         mqPubCmd(nextOff ? 'WIFI_OFF' : 'WIFI_ON');
-        setTimeout(() => mqPubCmd('WIFI_INFO'), 1200);
+        setTimeout(loadWifiInfo, 2000);
         return;
       }
-      fetch(`/api/wifi_toggle?off=${nextOff ? 1 : 0}`).then(r => r.json()).then(applyWifiInfo).catch(() => {});
+      fetch(`/api/wifi_toggle?off=${nextOff ? 1 : 0}`).then(r => r.json()).then(applyWifiInfo).catch(() => {
+        setTimeout(loadWifiInfo, 2000);
+      });
     }
     function connectSavedWifi(ssid) {
+      window._expectedWifiOff = false;
+      window._wifiConnPollLeft = 6;
       const msg = document.getElementById('wifiMsg');
-      if (msg) msg.innerText = `"${ssid}" ağına bağlanılıyor...`;
+      if (msg) { msg.style.color = '#38bdf8'; msg.innerText = `⏳ "${ssid}" ağına bağlanılıyor...`; }
       if (isCloudMode) {
         mqPubCmd('WIFI_CONN:' + ssid);
-        setTimeout(() => mqPubCmd('WIFI_INFO'), 1500);
+        setTimeout(loadWifiInfo, 2000);
         return;
       }
       fetch(`/api/wifi_save?ssid=${encodeURIComponent(ssid)}&pass=&keep=1`).then(r => r.text()).then(t => {
-        if (msg) msg.innerText = t;
-        setTimeout(loadWifiInfo, 1200);
+        if (msg) { msg.style.color = '#38bdf8'; msg.innerText = t; }
+        setTimeout(loadWifiInfo, 2000);
       });
     }
     function deleteSavedWifi(ssid) {
@@ -2652,17 +2686,19 @@
       const rawP = document.getElementById('inPass').value;
       if (!rawS) return;
       const msg = document.getElementById('wifiMsg');
+      window._expectedWifiOff = false;
+      window._wifiConnPollLeft = 6;
       if (isCloudMode) {
         mqPubCmd('WIFI_SAVE:' + rawS + '\t' + rawP);
-        if (msg) msg.innerText = `Uzak komut gönderildi (${rawS}). Bağlanılıyor...`;
-        setTimeout(() => mqPubCmd('WIFI_INFO'), 2000);
+        if (msg) { msg.style.color = '#38bdf8'; msg.innerText = `⏳ Uzak komut gönderildi (${rawS}). Bağlanılıyor...`; }
+        setTimeout(loadWifiInfo, 2000);
         return;
       }
       const s = encodeURIComponent(rawS);
       const p = encodeURIComponent(rawP);
       fetch(`/api/wifi_save?ssid=${s}&pass=${p}`).then(r => r.text()).then(t => {
-        if (msg) msg.innerText = t;
-        setTimeout(loadWifiInfo, 1500);
+        if (msg) { msg.style.color = '#38bdf8'; msg.innerText = t; }
+        setTimeout(loadWifiInfo, 2000);
       });
     }
 

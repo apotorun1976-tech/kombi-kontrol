@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kombi-pwa-v26';
+const CACHE_NAME = 'kombi-pwa-v27';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
